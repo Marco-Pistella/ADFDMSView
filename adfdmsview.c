@@ -83,8 +83,10 @@
  *   - every text shown comes from a Far language file (.lng) in the folder of the DLL; the English texts are also
  *     built in (see "Messages"). The report _RECOVERY_REPORT.txt is written by the core and is always in English.
  *
- * Build: see build.bat (MinGW-w64, plugin.hpp of Far 3 in .\PluginSDK). A 32 bit DLL must be linked with
- * -Wl,--kill-at so that the stdcall exports have the undecorated names that Far looks for.
+ * Build: see build.bat (MSYS2: CLANG64, MINGW64 or UCRT64 for 64 bit, MINGW32 for 32 bit; plugin.hpp of Far 3 in
+ * .\PluginSDK). The 64 bit DLL is built for the generic x86-64 CPU, the 32 bit DLL for the i386 CPU with an FPU; the
+ * 32 bit DLL also links i386compat.c. A 32 bit DLL must be linked with -Wl,--kill-at so that the stdcall exports have
+ * the undecorated names that Far looks for.
  */
 
 #ifndef ADF_CORE_ONLY

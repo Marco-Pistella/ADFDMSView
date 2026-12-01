@@ -29,6 +29,8 @@ Current version: **2.4.3**. The DLL is small (a few tens of KB before UPX compre
 ## Requirements and installation
 
 - Far Manager 3.0 (build 3000 or later), 32 or 64-bit. Use the DLL of the same bitness as Far.
+- The 64-bit DLL runs on any x86-64 CPU. The 32-bit DLL is built for the i386 CPU, but it needs an FPU: its floating-point code is never emulated.
+- A DLL built with CLANG64 or UCRT64 needs the Universal C Runtime, which is part of Windows 10 and later; older Windows versions need Microsoft's Universal C Runtime update. A DLL built with MINGW64 or MINGW32 needs only `msvcrt.dll`, which every Windows has.
 - Copy `ADFDMSView.dll` and `ADFDMSViewEng.lng` together into a folder of their own under the Far plug-ins folder, for example:
 
   ```
@@ -109,7 +111,7 @@ The recovery report is always in English.
 
 ## Building from source
 
-The plug-in is a single C file, [`adfdmsview.c`](adfdmsview.c), plus the version resource [`adfdmsview.rc`](adfdmsview.rc). Build it from the Windows Command Prompt, in the project folder:
+The plug-in is a single C file, [`adfdmsview.c`](adfdmsview.c), plus the version resource [`adfdmsview.rc`](adfdmsview.rc); the 32-bit DLL also links the small file [`i386compat.c`](i386compat.c). Build it from the Windows Command Prompt, in the project folder:
 
 ```bat
 build.bat              build both DLLs (x64 and x86)
@@ -121,21 +123,20 @@ build.bat zip          create ADFDMSView-<version>.zip (needs tar.exe)
 build.bat x64 max zip  combine options: build x64, use maximum UPX search, then package it
 ```
 
-**MSYS2 and compilers.** The script searches for MSYS2 (default `C:\msys64`, or `MSYS2_ROOT`). If it is not found, it offers an unattended download and installation. This offer is available on x64 Windows 10 version 1809 (build 17763) or later when `curl.exe` is present and the target folder is missing or empty. Answer `1` to install, or `0` to leave the system unchanged and see the official MSYS2 website.
-The current installer requires Windows 10 version 1809 (build 17763) or later. The installer is
-downloaded from the MSYS2 installer project and MSYS2 is then updated with `pacman`. MSYS2
-recommends a short ASCII-only installation path on an NTFS volume, without spaces or network drives;
-the default `C:\msys64` is the safest choice.
+**MSYS2.** The script searches for MSYS2 (default `C:\msys64`, or `MSYS2_ROOT`). If it is not found, the script does not install it: it only says where to download it, <https://www.msys2.org>, and asks you to install it and to run `build.bat` again. MSYS2 recommends a short ASCII-only installation path on an NTFS volume, without spaces or network drives; the default `C:\msys64` is the safest choice.
 
-The script checks for a GCC compiler and `windres.exe` for each target. The default x64
-environment is **MINGW64 only**; this deliberately prefers the MSVCRT-based toolchain because it
-produces substantially smaller DLLs for this plug-in. UCRT64 is not selected automatically. If
-MINGW64 is missing, the installation menu offers MINGW64 and UCRT64 and requires an explicit
-choice. To override the default, run `set "ENV64=ucrt64"` before `build.bat` to force UCRT64, or
-`set "ENV64=mingw64 ucrt64"` to search MINGW64 first and then UCRT64. For x86, the default and only
-supported environment here is MINGW32. MINGW64 and MINGW32 are legacy MSYS2 environments, and
-their package availability may change as MSYS2 phases them out. Choose `0` in the installation
-menu to skip that DLL. Package installation is never attempted without a choice.
+**Toolchains.** The 64-bit DLL is built with **CLANG64** by default (it needs `clang.exe` and `windres.exe`); **MINGW64** and **UCRT64** (`gcc.exe` and `windres.exe`) are the alternatives. To use one of them, run `set "ENV64=mingw64"` or `set "ENV64=ucrt64"` before `build.bat`, or `set "ENV64=mingw64 ucrt64"` to search them in that order. The 32-bit DLL is built with **MINGW32**. The script never installs a toolchain: when the one it needs is missing, it prints the command that installs it, to be run in an MSYS2 shell, and that DLL is not built.
+
+| Toolchain | DLL | Install command |
+| --- | --- | --- |
+| CLANG64 (default) | x64 | `pacman -S --needed mingw-w64-clang-x86_64-toolchain` |
+| MINGW64 | x64 | `pacman -S --needed mingw-w64-x86_64-toolchain` |
+| UCRT64 | x64 | `pacman -S --needed mingw-w64-ucrt-x86_64-toolchain` |
+| MINGW32 (default) | x86 | `pacman -S --needed mingw-w64-i686-toolchain` |
+
+If `pacman` reports problems, update MSYS2 first with `pacman -Syu`, repeating it until there is nothing left to update. CLANG64 and UCRT64 link the Universal C Runtime; MINGW64 and MINGW32 link `msvcrt.dll`.
+
+**CPU.** The 64-bit DLL is built for the generic x86-64 CPU (`-march=x86-64`), so it runs on any 64-bit CPU. The 32-bit DLL is built for the i386 CPU (`-march=i386`) with its floating-point unit (`-mfpmath=387`): it is compatible with an i386 CPU, but it needs an FPU, because the floating-point code is x87 code that is never emulated. The MinGW runtime that MSYS2 provides is compiled for a newer CPU, and one of its helpers that the 32-bit DLL would link (the `_vscprintf` behind `vsnprintf`) has a CMOV instruction: `i386compat.c` replaces it with the same fallback compiled for the i386 CPU.
 
 **Far SDK.** A `plugin.hpp` in the project folder is used first. When `FARSDK` is set, that folder (or its `Headers.c` subfolder) is checked; otherwise the script checks `PluginSDK` and the `PluginSDK\Headers.c` folder of an installed Far Manager. If the header is still missing and `FARSDK` was not explicitly set, the script downloads it from the official Far Manager repository into `PluginSDK` (requires `curl.exe`). The header is part of the Far Manager SDK and is not included here.
 
@@ -148,9 +149,8 @@ Useful environment variables:
 | Variable | Purpose | Default |
 | --- | --- | --- |
 | `MSYS2_ROOT` | MSYS2 installation folder | `C:\msys64` |
-| `MSYS2URL` | MSYS2 installer URL used for automatic installation | current MSYS2 x86-64 installer |
-| `ENV64` | x64 GCC environments to try, in order | `mingw64` |
-| `ENV32` | x86 GCC environments to try, in order | `mingw32` |
+| `ENV64` | x64 environments to try, in order: `clang64`, `mingw64`, `ucrt64` | `clang64` |
+| `ENV32` | x86 environments to try, in order | `mingw32` |
 | `FARSDK` | Folder containing `plugin.hpp` or its `Headers.c` subfolder | `PluginSDK` search and automatic download |
 | `UPX_EXE` | Full path to `upx.exe` | search `PATH` and MSYS2 folders |
 
@@ -162,9 +162,10 @@ The portable core (the DMS unpacker and the ADF reader, without Win32 or Far hea
 | --- | --- |
 | `adfdmsview.c` | Plug-in source: portable core and Far plug-in |
 | `adfdmsview.rc` | Version resource of the DLL |
+| `i386compat.c` | Replacement of a runtime helper, linked into the 32-bit DLL only |
 | `ADFDMSViewEng.lng` | English language file |
 | `ADFDMSView.txt` | Full user manual |
-| `build.bat` | Build script (MSYS2 / MinGW-w64) |
+| `build.bat` | Build script (MSYS2: CLANG64, MINGW64, UCRT64, MINGW32) |
 | `LICENSE` | MIT License |
 
 ## License

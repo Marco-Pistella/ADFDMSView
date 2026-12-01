@@ -45,6 +45,13 @@ The plug-in is read-only: nothing is ever written to the image or to the archive
   - Far Manager 3.0 (build 3000 or later), 32 or 64-bit: use the DLL of the same bitness as Far
     (x86\ADFDMSView.dll or x64\ADFDMSView.dll).
 
+  - The 64-bit DLL runs on any x86-64 CPU. The 32-bit DLL is built for the i386 CPU, but it needs
+    an FPU: its floating-point code is never emulated.
+
+  - A DLL built with CLANG64 or UCRT64 needs the Universal C Runtime, which is part of Windows 10
+    and later; older Windows versions need Microsoft's Universal C Runtime update. A DLL built with
+    MINGW64 or MINGW32 needs only msvcrt.dll, which every Windows has.
+
   - Put ADFDMSView.dll and the language file (ADFDMSViewEng.lng) together in a
     folder of their own under the Far plug-ins folder, for example
 
@@ -488,9 +495,11 @@ What is not translated
 9. BUILDING FROM SOURCE
 ----------------------------------------------------------------------------------------------------
 
-The plug-in is a single C file, adfdmsview.c, plus the version resource adfdmsview.rc. Run build.bat
-from the Windows Command Prompt; it changes to its own folder, so the caller's current directory
-does not matter. The script builds the 32-bit and 64-bit DLLs with the MSYS2 GCC toolchains.
+The plug-in is a single C file, adfdmsview.c, plus the version resource adfdmsview.rc; the 32-bit
+DLL also links the small file i386compat.c. Run build.bat from the Windows Command Prompt; it
+changes to its own folder, so the caller's current directory does not matter. The script builds the
+32-bit and 64-bit DLLs with the MSYS2 toolchains: CLANG64 (default), MINGW64 or UCRT64 for the
+64-bit DLL, and MINGW32 for the 32-bit DLL.
 
 Commands
 
@@ -506,38 +515,47 @@ MSYS2
 
   - The script searches for MSYS2 in MSYS2_ROOT, C:\msys64, C:\msys2, drives C: to G: and the
     registered MSYS2 installation path. Set MSYS2_ROOT when it is installed elsewhere.
-  - If MSYS2 is not found, the script offers to download and install it unattended. This offer is
-    made only on x64 Windows 10 version 1809 (build 17763) or later, when curl.exe is available
-    and the destination folder is missing or empty. The default destination is C:\msys64 (or the
-    folder named by MSYS2_ROOT).
-    Answer 1 to download and install; answer 0 to leave the system unchanged and show
-    https://www.msys2.org. The installer is obtained from the official MSYS2 installer project,
-    runs silently, and the new installation is updated with pacman before building. MSYS2 recommends
+  - If MSYS2 is not found, the script does not install it: it only says where to download it,
+    https://www.msys2.org, and asks you to install it and to run build.bat again. MSYS2 recommends
     a short ASCII-only path on an NTFS volume, without spaces or network drives; the default
     C:\msys64 is the safest choice. See https://www.msys2.org/docs/installer/.
-  - On other Windows versions, the script does not attempt an automatic installation. Check the
-    current MSYS2 Windows support requirements before installing it manually; an existing compatible
-    installation can be selected with MSYS2_ROOT.
 
-C compilers
+Toolchains
 
-  - For x64, the default environment is MINGW64 only (package mingw-w64-x86_64-gcc). It is
-    deliberately used because it produces substantially smaller DLLs for this plug-in. UCRT64
-    (mingw-w64-ucrt-x86_64-gcc) is not selected automatically. If MINGW64 is missing, the
-    installation menu offers MINGW64 and UCRT64 and requires an explicit choice. You can also set
-    ENV64=ucrt64 to force UCRT64, or set "ENV64=mingw64 ucrt64" in cmd.exe to search MINGW64 first
-    and UCRT64 second. MSYS2 is phasing out MINGW64, so package availability may change over time.
-  - For x86, the environment is MINGW32 and the package is mingw-w64-i686-gcc. MINGW32 is a
-    legacy 32-bit environment whose package availability has gradually been reduced. It is still
-    needed to produce the 32-bit Far plug-in.
-  - A toolchain is considered available when both gcc.exe and windres.exe are present. If none of
-    the requested environments has them, the script lists the GCC packages it knows for that target
-    and asks which one to install with pacman. Choose 0 to skip that DLL. After installation it
-    checks for the compiler and resource compiler again.
-  - ENV64 and ENV32 can change the environments to try, in order. By default ENV64=mingw64, so
-    UCRT64 is never selected implicitly. Set ENV64=ucrt64 to force it, or ENV64="mingw64 ucrt64" to
-    allow it as a fallback after MINGW64. For x86, use ENV32=mingw32. These names are
-    target-specific.
+  - For x64, the default environment is CLANG64 (compiler clang.exe, linker lld). MINGW64 and
+    UCRT64 (compiler gcc.exe) are the alternatives. To use one of them set ENV64=mingw64 or
+    ENV64=ucrt64 in cmd.exe before build.bat, or set "ENV64=mingw64 ucrt64" to search MINGW64
+    first and UCRT64 second.
+  - For x86, the environment is MINGW32 (compiler gcc.exe), the only one for the 32-bit DLL.
+  - A toolchain is considered available when its compiler (clang.exe for CLANG64, gcc.exe for the
+    others) and windres.exe are present in the bin folder of its environment.
+  - The script never installs a toolchain. If none of the requested environments is available, it
+    prints the command that installs it, to be run in an MSYS2 shell (any MSYS2 window from the
+    Start menu), and that DLL is not built:
+
+        CLANG64   pacman -S --needed mingw-w64-clang-x86_64-toolchain
+        MINGW64   pacman -S --needed mingw-w64-x86_64-toolchain
+        UCRT64    pacman -S --needed mingw-w64-ucrt-x86_64-toolchain
+        MINGW32   pacman -S --needed mingw-w64-i686-toolchain
+
+    If pacman reports problems, update MSYS2 first with pacman -Syu (repeat it until there is
+    nothing left to update). Then run build.bat again.
+  - CLANG64 and UCRT64 link the Universal C Runtime; MINGW64 and MINGW32 link msvcrt.dll.
+  - ENV64 and ENV32 can change the environments to try, in order. By default ENV64=clang64 and
+    ENV32=mingw32. These names are target-specific: clang64, mingw64 and ucrt64 for x64, mingw32
+    for x86.
+
+CPU of the DLLs
+
+  - The 64-bit DLL is built for the generic x86-64 CPU (-march=x86-64 -mtune=generic), so it runs
+    on any 64-bit CPU.
+  - The 32-bit DLL is built for the i386 CPU (-march=i386 -mtune=generic) with its floating-point
+    unit (-mfpmath=387). It is compatible with an i386 CPU, but it needs an FPU: the floating-point
+    code is x87 code that is never emulated.
+  - The MinGW runtime that MSYS2 provides is compiled for a newer CPU. One of its helpers that the
+    32-bit DLL would link, the _vscprintf behind vsnprintf, has a CMOV instruction. The file
+    i386compat.c replaces it with the same fallback (_vsnprintf into a buffer that grows until the
+    text fits), compiled for the i386 CPU like the rest of the DLL. The function is not exported.
 
 Far Manager SDK header (plugin.hpp)
 
@@ -556,7 +574,7 @@ UPX compression
 
   - By default the script searches UPX_EXE, PATH and the MSYS2 folders. If UPX is missing, it tries
     to install the native MSYS2 UPX package with pacman. This host-tool package selection is
-    independent of the GCC environment used to build the DLL. If UPX cannot be installed, the DLL is
+    independent of the toolchain used to build the DLL. If UPX cannot be installed, the DLL is
     still built unpacked and a warning is shown. Use noupx to skip the search and installation
     entirely.
   - Normal compression uses --best --lzma. When packing succeeds, the build log reports the DLL
@@ -585,15 +603,15 @@ Other checks and files
 Optional environment variables
 
     MSYS2_ROOT   MSYS2 installation folder (default C:\msys64)
-    MSYS2URL     URL of the MSYS2 x86-64 installer used for unattended installation
-    ENV64        x64 environments to try, in order (default: mingw64 only)
+    ENV64        x64 environments to try, in order: clang64, mingw64, ucrt64 (default: clang64 only)
     ENV32        x86 environments to try, in order (default: mingw32)
     FARSDK       folder containing plugin.hpp, or its Headers.c subfolder
     UPX_EXE      full path to upx.exe (otherwise PATH and MSYS2 folders are searched)
 
-The compilers, windres, objdump and UPX are supplied by MSYS2 packages and are installed with
-pacman when needed, except that UPX installation is best-effort: the DLL can still be built without
-it. Some antivirus programs are suspicious of UPX-packed files; use noupx for a plain DLL.
+The compilers, windres and objdump are supplied by the MSYS2 toolchain packages, which you install
+with pacman (see Toolchains). UPX is the only tool that the script installs by itself, with pacman
+and on a best-effort basis: the DLL can still be built without it. Some antivirus programs are
+suspicious of UPX-packed files; use noupx for a plain DLL.
 
 The engine alone (the DMS unpacker and the ADF reader, without Win32 and Far headers) can be built
 with gcc -DADF_CORE_ONLY ... .

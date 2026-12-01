@@ -97,22 +97,31 @@ LANGUAGE FILE, BUILD AND DOCUMENTATION
     2.4.2 has to be brought up to date: it has one message too few (Far reports a bad language file
     when the plug-in asks for a message that is not there), and a translation of MDescUnref in the
     place of MCopyPartial is not used, because its placeholders differ (the English text is shown).
-  - Build script: rewritten to make a first build easier for users who have not installed MSYS2 or
-    used pacman before (the compiler and linker flags, including the x86 --kill-at and DllMain
-    entry-point options, are unchanged):
+  - Build script: rewritten to guide a first build by users who have not installed MSYS2 or used
+    pacman before:
       - MSYS2: it searches the usual folders and the registered installation path. If it is not
-        found, it offers an unattended download and installation on 64-bit Windows 10 version 1809
-        (build 17763) or later, when curl.exe is available and the destination folder is missing or
-        empty. Nothing is installed unless the user chooses 1; choosing 0 leaves the system
-        unchanged and prints the official download page. A newly installed MSYS2 is initialized and
-        updated with pacman.
-      - Compilers: gcc.exe and windres.exe are checked for each target. MINGW64 is the default and
-        the only automatically searched x64 environment, because it produces substantially smaller
-        DLLs for this plug-in; UCRT64 is offered only as an explicit choice in the installation menu
-        (or with ENV64). MINGW32 is used for x86. MINGW64 is being phased out by MSYS2, and MINGW32
-        is a legacy 32-bit environment with gradually reduced package availability. If no compatible
-        compiler is present, the script offers the GCC packages it knows for that target and lets
-        the user choose which one pacman installs, or skip that DLL.
+        found, it only says where to download it (https://www.msys2.org) and asks you to install it
+        and to run the script again; it never downloads or installs MSYS2.
+      - Toolchains: the x64 DLL is built with CLANG64 by default (clang.exe, windres.exe and lld);
+        MINGW64 and UCRT64 (gcc.exe, windres.exe) are chosen with ENV64. The x86 DLL is built with
+        MINGW32. The script never installs a toolchain: if the one it needs is missing, it prints
+        the pacman command that installs it, and that DLL is not built. CLANG64 and UCRT64 link the
+        Universal C Runtime; MINGW64 and MINGW32 link msvcrt.dll.
+      - CPU: the x64 DLL is built for the generic x86-64 CPU (-march=x86-64 -mtune=generic), so it
+        runs on any 64-bit CPU. The x86 DLL is built for the i386 CPU (-march=i386 -mtune=generic)
+        with its floating-point unit (-mfpmath=387): it is compatible with an i386 CPU, but it needs
+        an FPU, because the floating-point code is x87 code that is never emulated. The MinGW
+        runtime that MSYS2 provides is compiled for a newer CPU: the one helper of it that the x86
+        DLL linked and that has a CMOV (the _vscprintf behind vsnprintf) is replaced by the new
+        file i386compat.c, compiled for the i386 CPU like the rest of the DLL and kept out of
+        the exports.
+      - Linker options: the x86 --kill-at and DllMain entry-point options are as before.
+        --exclude-libs is given only to GNU ld (MINGW64, UCRT64, MINGW32), because lld (CLANG64)
+        does not know it and keeps the static libraries out of the exports by itself; lld gets
+        --export-all-symbols, so that it exports the entry points of the plug-in in every case.
+      - Export check: the exports are read with the objdump of the toolchain. The objdump of
+        CLANG64 is llvm-objdump, whose lines do not end with CR LF, so for CLANG64 the check looks
+        for each name after a space instead of at the end of the line.
       - Far SDK: it searches the project folder, FARSDK, PluginSDK and an installed Far Manager. If
         the header is still missing and FARSDK was not explicitly set, plugin.hpp is downloaded from
         the official Far Manager repository into PluginSDK.
@@ -121,18 +130,18 @@ LANGUAGE FILE, BUILD AND DOCUMENTATION
         or install UPX no longer prevents the DLL from being built: it remains unpacked. A temporary
         copy restores the unpacked DLL if UPX fails, and the sizes before and after packing are
         printed. The new option max adds --ultra-brute to the normal --best --lzma packing options.
-      - Packaging: the zip option now includes README.md as well as ADFDMSView.txt, CHANGELOG.TXT,
-        LICENSE (or LICENSE.TXT) and the output folders, and checks for tar.exe before creating the
-        archive.
-      - Each stage (resource compilation, GCC linking, export check, UPX packing, copy of the
-        language files) prints its own progress message, so that the stage that fails is visible in
-        the console.
+      - Packaging: the zip option includes ADFDMSView.txt, CHANGELOG.TXT, LICENSE (or LICENSE.TXT)
+        and the output folders, and checks for tar.exe before creating the archive.
+      - Each stage (resource compilation, compiling and linking, export check, UPX packing, copy of
+        the language files) prints its own progress message, so that the stage that fails is
+        visible in the console.
   - Documentation: README.md and ADFDMSView.txt describe the new behavior, say plainly that
     "repaired" is not a mathematical guarantee (what is not completely verified is shown as "not
-    verified"), and no longer mention the removed item. README.md and section 9 of ADFDMSView.txt
-    describe the build options, the automatic MSYS2 installation, the compiler choices, the SDK
-    download, the UPX behavior and the environment variables. README.md, ADFDMSView.txt and the
-    comments of the source describe the current behavior and implementation only.
+    verified"), and no longer mention the removed item. README.md and sections 2 and 9 of
+    ADFDMSView.txt describe the CPU and C runtime requirements of the DLLs, the build options, the
+    MSYS2 and toolchain instructions, the SDK download, the UPX behavior and the environment
+    variables. README.md, ADFDMSView.txt and the comments of the source describe the current
+    behavior and implementation only.
 
 
 Version 2.4.2 (changes from version 2.4.1)
